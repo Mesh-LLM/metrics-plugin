@@ -1,0 +1,46 @@
+---
+title: Build and test
+description: Compile the metrics plugin, run its tests, and keep Clippy and formatting clean.
+---
+
+# Build and test
+
+The plugin is an ordinary Rust crate whose only meaningful dependency is the
+Mesh plugin SDK, `mesh-llm-plugin`, pinned to a recorded mesh-llm commit
+(`efd30516fd2cd92ac132dfd7b8341d24d412ee9c`) in `Cargo.toml`. The pin keeps
+builds reproducible. Any current Rust toolchain that supports edition 2024
+builds it; the CI matrix proves Linux (x86-64, ARM64), macOS, and Windows
+(x86-64, ARM64).
+
+## Build
+
+```sh
+cargo build --locked
+```
+
+The binary lands in `target/debug/metrics` (or `target/release/metrics` with
+`--release`). That is the executable named by `command` in `plugin.toml`.
+
+`--locked` fails if `Cargo.lock` is out of date with `Cargo.toml` — keep the
+lockfile committed, which the repository does.
+
+## Test, lint, format
+
+```sh
+cargo test --locked
+cargo clippy --all-targets --locked -- -D warnings
+cargo fmt --all -- --check
+```
+
+These are the same checks `.github/workflows/ci.yml` runs on every push, so
+keeping them green locally keeps CI green. The crate has one unit test,
+`manifest_declares_metrics_capability`, in `src/lib.rs`: it builds the plugin,
+serializes its manifest, and asserts the `telemetry.metrics.v1` capability is
+declared and `manifest.endpoints` is empty.
+
+## What you should see
+
+A debug binary run directly is not useful on its own: it only speaks the host
+control protocol, with no HTTP surface and no endpoints. Errors print the
+error chain and exit with code 1. Run it under a host instead — see
+[Install into Mesh](/getting-started/install/).

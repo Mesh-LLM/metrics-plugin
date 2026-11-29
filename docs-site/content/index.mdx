@@ -1,0 +1,83 @@
+---
+title: Mesh metrics plugin
+description: An external mesh-llm plugin that advertises metrics support through the plugin API.
+---
+
+# Introducing the metrics plugin
+
+The `metrics` plugin is a small external [Mesh](https://github.com/Mesh-LLM/mesh-llm)
+plugin: a Rust binary that connects to the Mesh host over the plugin control
+protocol and advertises the `telemetry.metrics.v1` capability. It deliberately
+does nothing else — no HTTP surface, no endpoints, no configuration of its
+own. Telemetry export is configured in mesh-llm with `[telemetry]`; the
+plugin neither reads mesh-llm internals nor receives private telemetry
+payloads.
+
+Use it when a Mesh deployment should advertise metrics support through the
+plugin mechanism while the actual OTLP export stays entirely host-side.
+
+## The shortest useful example
+
+Install it and enable it in the Mesh configuration:
+
+```sh
+mesh-llm plugins install metrics
+```
+
+```toml
+# ~/.mesh-llm/config.toml
+[[plugin]]
+name = "metrics"
+
+[telemetry]
+enabled = true
+endpoint = "https://otel.example.com"
+```
+
+Start `mesh-llm serve`. The host launches the plugin, reads its manifest over
+the control protocol, and admits it for the `telemetry.metrics.v1`
+capability.
+
+## What the plugin does internally
+
+`src/lib.rs` declares the plugin with the `plugin!` macro:
+
+1. **Metadata** — name `metrics`, the crate version, and
+   `plugin_server_info` describing the `mesh-metrics` server, so hosts and
+   humans can see what is running and why.
+2. **Startup policy** — `PluginStartupPolicy::Any`: the host may start the
+   plugin at any time.
+3. **Capabilities** — one entry, `telemetry.metrics.v1`. The unit test
+   asserts the manifest carries exactly this capability and that
+   `manifest.endpoints` is empty.
+4. **Health** — an async hook that always succeeds and returns the string
+   `metrics=plugin-api`. It touches no network: the plugin has no routes to
+   check.
+
+`main.rs` starts a multi-threaded Tokio runtime and calls
+`PluginRuntime::run(...)` to keep the control-protocol connection alive. Any
+runtime error prints the error chain and exits the process with code 1.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `plugin.toml` | Plugin manifest: name, version, description, and the command the host launches. |
+| `src/lib.rs` | The `plugin!` declaration, the health hook, the runtime loop, and the manifest unit test. |
+| `src/main.rs` | Two-line entrypoint mapping `run_main()` to a process exit code. |
+| `.github/workflows/ci.yml` | Formatting, Clippy, tests, and builds on Linux (x86-64, ARM64), macOS, and Windows (x86-64, ARM64). |
+| `.github/workflows/release.yml` | Tagged release builds publishing archives for five targets. |
+
+## Compatibility
+
+Version 0.1.1 requires a MeshLLM host that supports plugin protocol 3.
+Protocol 2 hosts cannot load this version. The plugin SDK is pinned to a
+MeshLLM commit for reproducible builds — see
+[Build and test](/getting-started/).
+
+## Learn
+
+- [Build and test](/getting-started/)
+- [Install into Mesh](/getting-started/install/)
+- [Read the plugin anatomy](/anatomy/)
+- [Cut a release](/releasing/)
