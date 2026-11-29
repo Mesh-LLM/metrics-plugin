@@ -66,3 +66,7 @@ Each archive contains:
 
 - `metrics/metrics`
 - `metrics/plugin.toml`
+
+The same guidance is published as a browsable site in [docs-site](docs-site/)
+(Nextra, the same docs framework Skippy uses): `npm run dev` from that
+directory serves it locally and `npm run build` produces the static output.

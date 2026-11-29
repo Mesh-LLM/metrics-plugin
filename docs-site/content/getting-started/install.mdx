@@ -1,0 +1,61 @@
+---
+title: Install into Mesh
+description: Install the metrics plugin, enable it in the Mesh configuration, and confirm it is healthy.
+---
+
+# Install into Mesh
+
+Install from the plugin registry:
+
+```sh
+mesh-llm plugins install metrics
+```
+
+or directly from GitHub:
+
+```sh
+mesh-llm plugins install Mesh-LLM/metrics
+```
+
+Then enable the plugin in `~/.mesh-llm/config.toml`:
+
+```toml
+[[plugin]]
+name = "metrics"
+```
+
+## Configure telemetry export
+
+The plugin advertises the capability; the export itself belongs to the host.
+Configure OTLP export with mesh-llm telemetry settings in the same file:
+
+```toml
+[telemetry]
+enabled = true
+endpoint = "https://otel.example.com"
+```
+
+Installing the plugin without a `[telemetry]` section gives you an advertised
+capability but no export destination — enable both together. The plugin does
+not read mesh-llm internals or receive private telemetry payloads, so there
+is nothing plugin-side to configure.
+
+## Verify
+
+Start `mesh-llm serve`. The host launches the plugin over the control
+protocol and reads its manifest. The health check is a static hook that
+always succeeds and reports `metrics=plugin-api` — because the plugin has no
+HTTP routes, health never depends on the network.
+
+Version 0.1.1 requires a MeshLLM host that supports plugin protocol 3;
+protocol 2 hosts cannot load this version. If the plugin fails to load, check
+the host's protocol version first.
+
+## Releases
+
+To skip building from source, download an archive from the
+[latest release](https://github.com/Mesh-LLM/metrics-plugin/releases/latest):
+`tar.gz` for Linux (x86-64, ARM64) and macOS, `zip` for Windows (x86-64,
+ARM64). Each archive contains `metrics/metrics` and `metrics/plugin.toml` —
+an extracted directory is immediately usable. See
+[Releasing](/releasing/) for how those archives are produced.

@@ -1,0 +1,67 @@
+---
+title: Plugin anatomy
+description: What each file does, what the plugin! declaration contains, and why there is no HTTP surface.
+---
+
+# Plugin anatomy
+
+The plugin is deliberately minimal: two Rust files and a manifest. It is a
+capability advertisement, not a service, so almost every moving part found in
+other Mesh plugins is absent on purpose.
+
+## plugin.toml
+
+The manifest the host reads to launch the plugin:
+
+```toml
+name = "metrics"
+version = "0.1.1"
+description = "Metrics capability plugin for mesh-llm."
+command = "metrics"
+```
+
+`command` is what the host executes. Release archives place this file next to
+the binary so an extracted directory works as-is. Keep `version` here in
+step with `version` in `Cargo.toml` — the manifest version the host sees is
+the plugin.toml value, while the runtime reports the crate version.
+
+## src/main.rs
+
+A two-line entrypoint: call `metrics::run_main()` and pass its return value
+to `std::process::exit`. `run_main` builds a multi-threaded Tokio runtime,
+runs the plugin, and maps success to `0` and any error to `1` after printing
+the error chain with `{err:#}` and a 50 ms pause.
+
+## src/lib.rs
+
+The plugin's core is one `plugin!` declaration:
+
+| Piece | Plugin value | Meaning |
+| --- | --- | --- |
+| `metadata` | `PluginMetadata::new(name, VERSION, plugin_server_info("mesh-metrics", VERSION, "Metrics Plugin", …))` | Name and version, plus server info describing the `mesh-metrics` executable and a note that OTLP export is configured host-side in `[telemetry]`. |
+| `startup_policy` | `PluginStartupPolicy::Any` | The host may start the plugin at any time. |
+| `provides` | `capability("telemetry.metrics.v1")` | The single capability this plugin exists to advertise. |
+| `health` | async hook returning `Ok("metrics=plugin-api")` | Always succeeds; there are no routes to probe, so the check does no I/O. |
+
+Notably absent: an `inference` block and any HTTP server. The unit test
+`manifest_declares_metrics_capability` locks this shape in — it asserts the
+`telemetry.metrics.v1` capability is present and `manifest.endpoints` is
+empty — so an accidental endpoint or capability cannot slip in unnoticed.
+
+After the declaration, `PluginRuntime::run(build_plugin(name))` keeps the
+control-protocol connection to the Mesh host alive. That loop is the whole
+lifetime of the process.
+
+## What commonly goes wrong
+
+- **Protocol 2 host.** This version requires plugin protocol 3; a protocol 2
+  host cannot load it. Check the host version before debugging anything else.
+- **Capability advertised, nothing exported.** The plugin only advertises
+  support. Without `[telemetry]` enabled and pointed at an endpoint in the
+  Mesh configuration, no telemetry flows anywhere.
+- **Standalone launch.** Running the binary outside a host accomplishes
+  nothing; errors exit with code 1 rather than idling usefully.
+- **Cold builds.** The SDK is a git dependency pinned to a specific mesh-llm
+  commit, so a cold build needs network access to fetch that revision.
+- **Version drift.** `plugin.toml` and `Cargo.toml` carry the version
+  separately; bump them together or the manifest and the runtime disagree.
